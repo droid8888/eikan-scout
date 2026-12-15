@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>栄冠スカウトシミュレーター - 新入生発掘チャレンジ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="flash-overlay"></div>
+    <main>
+        <!-- ========== スタート画面 ========== -->
+        <section id="screen-start" class="screen">
+            <div class="dest-screen">
+                <div class="dest-top">
+                    <h2 class="dest-title">スタート</h2>
+                    <div class="dest-actions">
+
+                        <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
+                        <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
+                    </div>
+                </div>
+                <div class="panel setup">
+                    <h1 class="game-title">栄冠スカウトシミュレーター</h1>
+                    <div class="setup-step" data-step="mode">
+                        <h3>対戦モードのルール</h3>
+                        <ul class="tips">
+                            <li>2〜4人で遊びます。名前を入力すると、スカウト順がランダムに決まります。</li>
+                            <li>1台の端末を交代で使い、1回ずつ順番にスカウトします。持ち回数は1人10回です。</li>
+                            <li>行き先を決めたら、声をかけるか「見送る」まで行き先選択に戻れません。「見送る」も1回消費します。</li>
+                            <li>他のプレイヤーが好感触を得た選手には、声をかけられません。その選手は他の人の有望リストから外れます。</li>
+                            <li>有望リストの人数に上限はありません。入学式で入部対象になるのは、好感触の順に最大8名です。</li>
+                            <li>好感触のない選手が競合した場合、入学式で入部するのは1校だけです（「まずまず」が優先）。</li>
+                            <li>「入学式へ」を押した人はスカウト終了です。全員が10回使うか終了すると結果発表になり、査定スコアで順位が決まります。</li>
+                        </ul>
+                        <h3>モード</h3>
+                        <div class="choices">
+                            <button type="button" class="btn btn-primary" onclick="chooseMode('solo')">ひとりで遊ぶ<small>全10回で最大8名を確保</small></button>
+                            <button type="button" class="btn btn-primary" onclick="chooseMode('versus')">対戦モード<small>2〜4人で交互にスカウト</small></button>
+                        </div>
+                    </div>
+                    <div class="setup-step hidden" data-step="count">
+                        <h3>プレイ人数</h3>
+                        <div class="choices">
+                            <button type="button" class="btn" data-count="2" onclick="setPlayerCount(2)">2人</button>
+                            <button type="button" class="btn" data-count="3" onclick="setPlayerCount(3)">3人</button>
+                            <button type="button" class="btn" data-count="4" onclick="setPlayerCount(4)">4人</button>
+                        </div>
+                        <div class="row"><button type="button" class="btn" onclick="showSetup('mode')">戻る</button><button type="button" class="btn btn-primary" onclick="showSetup('names')">決定</button></div>
+                    </div>
+                    <form class="setup-step hidden" data-step="names" onsubmit="event.preventDefault(); decideOrder()">
+                        <h3>プレイヤー名（8文字まで）</h3>
+                        <div id="name-fields"></div>
+                        <div class="row"><button type="button" class="btn" onclick="showSetup('count')">戻る</button><button type="submit" class="btn btn-primary">スカウト順を決める</button></div>
+                    </form>
+                    <div class="setup-step hidden" data-step="order">
+                        <h3>スカウト順</h3>
+                        <ol id="order-list"></ol>
+                        <button type="button" id="roulette-btn" class="btn btn-primary btn-stop" onclick="stopSlots()">ストップ</button>
+                        <div class="row"><button type="button" class="btn" onclick="showSetup('names')">戻る</button><button type="button" id="roulette-start" class="btn btn-primary hidden" onclick="startGame()">スカウト開始</button></div>
+                    </div>
+                </div>
+                <div id="setup-info" class="dest-info">モードを選んでください。</div>
+            </div>
+        </section>
+
+        <!-- ========== 行き先選択画面（県の形はJavaScriptで追加） ========== -->
+        <section id="screen-regions" class="screen hidden">
+            <div class="dest-screen">
+                <div class="dest-top">
+                    <h2 class="dest-title">行き先選択</h2>
+                    <div class="dest-actions">
+                        <div class="status"></div>
+                        <button type="button" onclick="showRoster()">スカウト済選手</button>
+                        <button type="button" onclick="confirmFinishEarly()">入学式へ</button>
+                        <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
+                        <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
+                    </div>
+                </div>
+                <div class="order-bar"></div>
+
+                <div class="dest-body">
+                    <div class="dest-menu">
+                        <div class="dest-menu-head font-oswald">MENU</div>
+                        <div id="dest-list" class="dest-list"></div>
+                    </div>
+
+                    <div class="dest-map-wrap">
+                        <svg id="dest-map" class="dest-map" viewBox="-10 -10 880 830" role="img" aria-label="日本地図">
+                            <path d="M370 0V150L260 262H0M870 520H660L570 610V815" fill="none" stroke="#fff" stroke-width="5"/>
+                            <g id="dest-prefs"></g>
+                            <path d="M428.1 430.5L432.1 437.5L438.3 446.6L428.1 455.0L419.6 465.5L416.7 462.0L420.7 451.5L424.1 441.0Z" fill="#5fd0fa" pointer-events="none"/>
+                            <g id="dest-markers" pointer-events="none"></g>
+                            <g class="dest-label" data-area="北海道" onclick="jumpToArea('北海道')"><rect x="234" y="3" width="131" height="38" rx="7"/><text x="300" y="30" text-anchor="middle">北海道地区</text></g>
+                            <g class="dest-label" data-area="東北" onclick="jumpToArea('東北')"><rect x="731" y="131" width="108" height="38" rx="7"/><text x="785" y="158" text-anchor="middle">東北地区</text></g>
+                            <g class="dest-label" data-area="関東" onclick="jumpToArea('関東')"><rect x="721" y="331" width="108" height="38" rx="7"/><text x="775" y="358" text-anchor="middle">関東地区</text></g>
+                            <g class="dest-label" data-area="東京" onclick="jumpToArea('東京')"><rect x="721" y="396" width="108" height="38" rx="7"/><text x="775" y="423" text-anchor="middle">東京地区</text></g>
+                            <g class="dest-label" data-area="北信越" onclick="jumpToArea('北信越')"><rect x="374" y="243" width="131" height="38" rx="7"/><text x="440" y="270" text-anchor="middle">北信越地区</text></g>
+                            <g class="dest-label" data-area="東海" onclick="jumpToArea('東海')"><rect x="456" y="531" width="108" height="38" rx="7"/><text x="510" y="558" text-anchor="middle">東海地区</text></g>
+                            <g class="dest-label" data-area="近畿" onclick="jumpToArea('近畿')"><rect x="286" y="346" width="108" height="38" rx="7"/><text x="340" y="373" text-anchor="middle">近畿地区</text></g>
+                            <g class="dest-label" data-area="中国" onclick="jumpToArea('中国')"><rect x="111" y="406" width="108" height="38" rx="7"/><text x="165" y="433" text-anchor="middle">中国地区</text></g>
+                            <g class="dest-label" data-area="四国" onclick="jumpToArea('四国')"><rect x="231" y="636" width="108" height="38" rx="7"/><text x="285" y="663" text-anchor="middle">四国地区</text></g>
+                            <g class="dest-label" data-area="九州" onclick="jumpToArea('九州')"><rect x="1" y="706" width="108" height="38" rx="7"/><text x="55" y="733" text-anchor="middle">九州地区</text></g>
+                        </svg>
+                        <div id="dest-legend" class="dest-legend"></div>
+                    </div>
+                </div>
+
+                <div id="dest-info" class="dest-info" aria-live="polite"></div>
+            </div>
+        </section>
+
+        <!-- ========== 選手選択画面 ========== -->
+        <section id="screen-candidates" class="screen hidden">
+            <div class="dest-screen cand-screen">
+                <div class="dest-top">
+                    <h2 class="dest-title">選手選択</h2>
+                    <div class="dest-actions">
+                        <div class="status"></div>
+                        <button type="button" onclick="showRoster()">スカウト済選手</button>
+                        <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
+                        <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
+                    </div>
+                </div>
+                <div class="order-bar"></div>
+                <div class="cand-body">
+                    <h3 id="cand-region" class="cand-title"></h3>
+                    <div id="cand-list"></div>
+                </div>
+                <div id="cand-action" class="cand-action" aria-live="polite"></div>
+            </div>
+        </section>
+
+        <!-- ========== 入学式・結果発表画面 ========== -->
+        <section id="screen-ceremony" class="screen hidden">
+            <div class="dest-screen">
+                <div class="dest-top">
+                    <h2 class="dest-title" id="ceremony-title">入学式</h2>
+                    <div class="dest-actions">
+                        <button type="button" onclick="copyShareResult()">結果をコピー</button>
+                        <button type="button" class="primary" onclick="resetToStart()">もう一度遊ぶ</button>
+                        <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
+                        <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
+                    </div>
+                </div>
+                <div id="ceremony-body" class="split">
+                    <div id="ceremony-menu" class="panel"><h3 class="card-title">順位</h3><div id="ranking"></div></div>
+                    <div id="result-detail" class="panel"></div>
+                </div>
+                <div id="ceremony-info" class="dest-info"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========== ダイアログ（確認・通知・交渉結果で共用） ========== -->
+    <div id="modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-box">
+            <h3 id="modal-title"></h3>
+            <div id="modal-body"></div>
+            <div id="modal-buttons"></div>
+        </div>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <!-- ========== プログラム（この順番で読み込む） ========== -->
+    <script src="data.js"></script>
+    <script src="map-data.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
