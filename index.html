@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- 修正ログ（新しいものを上に追記。日時は依頼を受けた時刻）
+     2026-12-16 13:04  結果画面：「結果をコピー」を削除し「もう一度遊ぶ」を一番左へ。行き先選択画面に「終了する」を追加
+     2026-12-15 21:49  結果画面に「𝕏 に投稿」ボタンを追加
+-->
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
@@ -74,6 +78,8 @@
                         <div class="status"></div>
                         <button type="button" onclick="showRoster()">スカウト済選手</button>
                         <button type="button" onclick="confirmFinishEarly()">入学式へ</button>
+                        <button type="button" onclick="confirmQuit()">終了する</button>
+                   <!-- <button type="button" class="primary" onclick="decideRegion()">決定</button> -->
                         <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
                         <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
                     </div>
@@ -138,8 +144,8 @@
                 <div class="dest-top">
                     <h2 class="dest-title" id="ceremony-title">入学式</h2>
                     <div class="dest-actions">
-                        <button type="button" onclick="copyShareResult()">結果をコピー</button>
-                        <button type="button" class="primary" onclick="resetToStart()">もう一度遊ぶ</button>
+                        <button type="button" class="primary" onclick="resetToStart()">タイトルに戻る</button>
+                        <button type="button" onclick="postToX()">𝕏 に投稿</button>
                         <button type="button" class="sound-btn" onclick="toggleSound()" aria-label="効果音の切り替え">♪ ON</button>
                         <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()" aria-label="フルスクリーンの切り替え">⛶ 全画面</button>
                     </div>

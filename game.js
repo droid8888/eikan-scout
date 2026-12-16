@@ -14,6 +14,9 @@
 
 /* ==========================================================================
  *  修正ログ（新しいものを上に追記。日時は依頼を受けた時刻）
+ *  2026-12-15 21:49  Xに投稿する機能を追加（postToX・buildTweetText・countTweetLength。投稿文にゲームのURLを付加し、280字を超えるときは短い版にする）。コピーは navigator.clipboard 優先に変更
+ *  2026-12-16 13:04  「結果をコピー」を削除（copyShareResult）。postToX はリンクのクリックで開く方式に変更し、タブが2つ開く不具合を修正。
+ *                    行き先選択画面に「終了する」を追加（confirmQuit）。resetToStart で進行状態もすべてクリア
  *  2026-12-11 10:22  各関数の直前に、はたらきの説明コメントを追加（コメントのみ。動作は変更なし）
  *  2026-12-15 19:30  北海道・東京の2分割に対応（最初のカーソル位置を北北海道に、MENUの県名表記 menuName を「県府都」で終わる名前だけ省略する形に変更）
  *  2026-12-12 14:18  createLegend のコメントを整理（LEGEND_POOL から personality を削除したため）
@@ -557,12 +560,25 @@ function stopSlots() {
 // スタート画面に戻り、対戦モードで入力した名前などをクリアする
 function resetToStart() {
     SoundFX.click();
-    // 対戦モードで入力した内容をクリア
+    // 対戦モードで入力した内容と、ゲームの進行状態をすべてクリア
     gameState.names = ['', '', '', ''];
     gameState.playerCount = 2;
     gameState.participants = [];
+    gameState.turn = 0;
+    gameState.regions = [];
+    gameState.results = [];
+    gameState.selectedRegionId = 'kita_hokkaido';
+    gameState.currentRegionId = '';
+    gameState.filterTrend = 'ALL';
+    gameState.filterVisited = false;
     showSetup('mode');
     switchScreen('screen-start');
+}
+
+// 行き先選択画面の「終了する」：確認のあと、すべてリセットしてスタート画面に戻る
+function confirmQuit() {
+    SoundFX.click();
+    showYesNo('終了する', 'ゲームを終了して、スタート画面に戻ります。これまでの内容はすべてリセットされます。よろしいですか？', resetToStart);
 }
 
 // ==========================================================================
@@ -1231,32 +1247,56 @@ function renderCeremony() {
         : `<span class="name">新入部員 ${result.joined.length}名が入部決定！</span>`;
 }
 
-// 結果をコピーするための共有用テキストを作る
-function buildShareText() {
+// 共有用テキストを作る。level 0＝詳しい版、1＝短い版（Xの文字数に収まらないとき用）。末尾にゲームのURLを付ける
+function buildShareText(level = 0) {
     const results = gameState.results;
     let body;
     if (isVersus()) {
-        body = results.map(r => `${r.place}位 ${r.name}：${r.score.toLocaleString()}pts（入部${r.joined.length}名）`).join('\n');
+        body = results.map(r => {
+            const joined = level === 0 ? `（入部${r.joined.length}名）` : '';
+            return `${r.place}位 ${r.name}：${r.score.toLocaleString()}pts${joined}`;
+        }).join('\n');
     } else {
         const [r] = results;
-        const highlights = r.joined.slice(0, 3).map(p => `${p.name}(${p.pos})`).join('、') || 'なし';
-        body = `総合スカウト評価：ランク【${evaluate(r.score).rank}】（${r.score.toLocaleString()}pts）\n入部決定：${r.joined.length}名\n注目新入生：${highlights}`;
+        body = `総合スカウト評価：ランク【${evaluate(r.score).rank}】（${r.score.toLocaleString()}pts）\n入部決定：${r.joined.length}名`;
+        if (level === 0) {
+            const highlights = r.joined.slice(0, 3).map(p => `${p.name}(${p.pos})`).join('、') || 'なし';
+            body += `\n注目新入生：${highlights}`;
+        }
     }
-    return `【栄冠スカウトシミュレーター2026】\n${body}\n#栄冠ナイン #栄冠スカウトシミュレーター`;
+    return `【栄冠スカウトシミュレーター2026】\n${body}\n#栄冠ナイン #栄冠スカウトシミュレーター\n${CONFIG.siteUrl}`;
 }
 
-// 結果の共有テキストをクリップボードにコピーする（iframe内でも動くように execCommand を使う）
-function copyShareResult() {
+// Xの文字数を数える（全角などは2、半角は1、URLは一律23。上限は280）
+function countTweetLength(text) {
+    const noUrl = text.replace(/https?:\/\/\S+/g, '');
+    const urlCount = (text.match(/https?:\/\/\S+/g) || []).length;
+    let n = urlCount * 23;
+    for (const ch of noUrl) {
+        const code = ch.codePointAt(0);
+        n += (code <= 0x10FF || (code >= 0x2000 && code <= 0x200D) || (code >= 0x2010 && code <= 0x201F) || (code >= 0x2032 && code <= 0x2037)) ? 1 : 2;
+    }
+    return n;
+}
+
+// Xに投稿する文章を作る。長すぎるときは短い版にする
+function buildTweetText() {
+    const full = buildShareText(0);
+    if (countTweetLength(full) <= CONFIG.tweetMaxLength) return full;
+    return buildShareText(1);
+}
+
+// Xの投稿画面を新しいタブだけで開く（リンクのクリックとして開くので、元のタブは動かない）
+function postToX() {
     SoundFX.click();
     if (!gameState.results.length) return;
-    const area = document.createElement('textarea');
-    area.value = buildShareText();
-    area.style.cssText = 'position:fixed;opacity:0';
-    document.body.appendChild(area);
-    area.select();
-    const copied = document.execCommand('copy');
-    area.remove();
-    showToast(copied ? 'スカウト結果をコピーしました！' : 'コピーに失敗しました');
+    const link = document.createElement('a');
+    link.href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(buildTweetText());
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 }
 
 // ==========================================================================
